@@ -165,15 +165,13 @@ class Tuyau_Enfouie(Tuyau):
 
 
 class Tuyau_Ext(Tuyau):
-    def __init__(self, Q_daily, D_iso_out, D_iso_int = None, D_tuy_int = None, L = 5300):
+    def __init__(self, Q_daily = 950, D_iso_out = 0.15, D_iso_int = None, D_tuy_int = None, L = 5300):
         super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L)
 
-    def set_air_property(self, T_air, wind_speed_ms, emissivite = 0.85, T_env = None):
+    def set_air_property(self, T_air, wind_speed_ms, emissivite = 0.85):
         self.T_air = T_air          # K
         self.wind_speed = wind_speed_ms # m/s
         self.emissivite = emissivite
-        self.T_env = T_air if T_env is None else T_env # K
-        self.T_surf = T_air         # K
 
     def _solve_T_surf(self, tol = 1e-6, max_iter = 100):
         R_int = self.get_R_conv_water() + self.get_R_tuyau() + self.get_R_iso()
@@ -182,7 +180,7 @@ class Tuyau_Ext(Tuyau):
         for _ in range(max_iter):
             self.T_surf = T_surf
             R_ext = 1/(1/self.get_R_conv_air(T_surf) + 1/self.get_R_rad(T_surf))
-            T_surf_new = (self.water_temp/R_int + self.T_env/R_ext) / (1/R_int + 1/R_ext)
+            T_surf_new = (self.water_temp/R_int + self.T_air/R_ext) / (1/R_int + 1/R_ext)
             if abs(T_surf_new - T_surf) < tol:
                 self.T_surf = T_surf_new
                 return self.T_surf
@@ -204,7 +202,7 @@ class Tuyau_Ext(Tuyau):
         #linéique
         if T_surf is None:
             T_surf = self.T_surf
-        h_rad = self.emissivite * self.SIGMA * (T_surf + self.T_env) * (T_surf**2 + self.T_env**2)
+        h_rad = self.emissivite * self.SIGMA * (T_surf + self.T_air) * (T_surf**2 + self.T_air**2)
         self.R_rad = 1/(h_rad*np.pi*self.D_iso_out)
         return self.R_rad
 
