@@ -37,23 +37,42 @@ class Weather_Data():
         
         # il faut ajouter la logique pour sélectionner une période d'intérêt / méthode d'interpollation ou tronquer / etc.
         
-        self.year = self.excel["Year"]
-        self.month = self.excel["Month"]
-        self.day = self.excel["Day"]
-        self.hour = self.excel["Time (LST)"]
-        self.temp_c = self.excel["Temp (°C)"]         # données manquantes... Il va falloir soit interpoller / prendre moyenne / couper
+        self.year = self.excel["Year"].to_numpy()
+        self.month = self.excel["Month"].to_numpy()
+        self.day = self.excel["Day"].to_numpy()
+        self.hour = self.excel["Time (LST)"].to_numpy()
+        self.temp_c = self.excel["Temp (°C)"].to_numpy()         # données manquantes... Il va falloir soit interpoller / prendre moyenne / couper
         self.temp_k = self.temp_c + 273.15
-        self.wind_speed = self.excel["Wind Spd (km/h)"]
-        self.wind_dir = self.excel["Wind Dir (10s deg)"] # h change en fonction de la direction du vent. 0:pas de vent, 9: vent Est, 18: vent du Sud, 27: vent Ouest, 36: vent Nord
+        self.wind_speed = self.excel["Wind Spd (km/h)"].to_numpy()
+        self.wind_dir = self.excel["Wind Dir (10s deg)"].to_numpy() # h change en fonction de la direction du vent. 0:pas de vent, 9: vent Est, 18: vent du Sud, 27: vent Ouest, 36: vent Nord
+        self.ground_temp_k = self.ground_temp(self.hour)
+        
+        water_temp_c_by_month = {
+            1: 0,
+            2: 0,
+            3: 0,
+            4: 0,
+            5: 0,
+            6: 1,
+            7: 10,
+            8: 13,
+            9: 8,
+            10: 4,
+            11: 1,
+            12: 0,
+        }
 
+        self.excel["Water Temp"] = self.excel["Month"].map(water_temp_c_by_month) + 273.15
+        self.water_temp_k = self.excel["Water Temp"].to_numpy()
 
-    def get_properties_for_h_numpy(self):
-        # Permet de traiter les données en numpy array pour les calculs de h
-        self.np_wind_speed = self.wind_speed.to_numpy() / 3.6 # m/s
-        self.np_temp_k = self.temp_k.to_numpy() # K
+    def ground_temp(self, t):
+        n = len(t)
+        t_h = np.arange(0, n, dtype=float)
+        w_h = 2 * np.pi / n
+        w_s = w_h / 3600.0
+        d = np.sqrt(2 * 1e-6 / w_s)
 
-
-
+        return (-4.6 - 9.4 * np.exp(-0.75 / d) * np.cos(w_h * t_h - 0.75 / d)) + 273.15
         
 
 class Tuyau:
@@ -118,7 +137,7 @@ class Tuyau_Enfouie(Tuyau):
     def __init__(self, Q_daily = 950, D_iso_out = 0.283, D_iso_int = 0.183, D_tuy_int = 0.15, L = 5300, T_safe = 275.0):
         super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L, T_safe)
     
-    def set_ground_property(self, depth, k_sol, T_sol):
+    def set_ground_property(self, depth , k_sol, T_sol):
         self.depth = depth
         self.k_sol = k_sol
         self.T_sol = T_sol
