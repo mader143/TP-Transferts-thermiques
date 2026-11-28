@@ -231,7 +231,7 @@ class Tuyau_Ext(Tuyau):
     def _get_h_air(self, Tf, wind_speed):
         #wind speed doit être en m/s
         
-        nu_air, k_air, Pr_air = self._get_air_property(Tf)
+        nu_air, k_air, Pr_air = self._get_air_property(Tf-273.15)
         ReD_air = self._get_ReD(wind_speed, self.D_iso_out, nu_air)
 
         if type(ReD_air) == np.ndarray: # Traiter le cas où on a l'array
@@ -245,7 +245,7 @@ class Tuyau_Ext(Tuyau):
 
             def convection_naturelle(Pr_air, nu_air, Tf):
                 g = 9.81
-                Tf_k = Tf + 273.15
+                Tf_k = Tf # + 273.15 Tf est deja en K
                 beta = 1.0 / Tf_k
                 self.set_air_property(T_air=Tf_k, wind_speed_ms=wind_speed)
                 dT = np.maximum(self.T_surf - self.T_air, 1e-3)
