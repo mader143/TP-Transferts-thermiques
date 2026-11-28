@@ -165,13 +165,15 @@ class Tuyau_Enfouie(Tuyau):
 
 
 class Tuyau_Ext(Tuyau):
-    def __init__(self, Q_daily = 950, D_iso_out = 0.15, D_iso_int = None, D_tuy_int = None, L = 5300):
+    def __init__(self, Q_daily, D_iso_out, D_iso_int = None, D_tuy_int = None, L = 5300):
         super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L)
 
-    def set_air_property(self, T_air, wind_speed_ms, emissivite = 0.85):
+    def set_air_property(self, T_air, wind_speed_ms, emissivite = 0.85, T_env = None):
         self.T_air = T_air          # K
         self.wind_speed = wind_speed_ms # m/s
         self.emissivite = emissivite
+        self.T_env = T_air if T_env is None else T_env # K
+        self.T_surf = T_air         # K
 
     def _solve_T_surf(self, tol = 1e-6, max_iter = 100):
         R_int = self.get_R_conv_water() + self.get_R_tuyau() + self.get_R_iso()
@@ -180,7 +182,7 @@ class Tuyau_Ext(Tuyau):
         for _ in range(max_iter):
             self.T_surf = T_surf
             R_ext = 1/(1/self.get_R_conv_air(T_surf) + 1/self.get_R_rad(T_surf))
-            T_surf_new = (self.water_temp/R_int + self.T_air/R_ext) / (1/R_int + 1/R_ext)
+            T_surf_new = (self.water_temp/R_int + self.T_env/R_ext) / (1/R_int + 1/R_ext)
             if abs(T_surf_new - T_surf) < tol:
                 self.T_surf = T_surf_new
                 return self.T_surf
@@ -202,7 +204,7 @@ class Tuyau_Ext(Tuyau):
         #linéique
         if T_surf is None:
             T_surf = self.T_surf
-        h_rad = self.emissivite * self.SIGMA * (T_surf + self.T_air) * (T_surf**2 + self.T_air**2)
+        h_rad = self.emissivite * self.SIGMA * (T_surf + self.T_env) * (T_surf**2 + self.T_env**2)
         self.R_rad = 1/(h_rad*np.pi*self.D_iso_out)
         return self.R_rad
 
@@ -229,19 +231,17 @@ class Tuyau_Ext(Tuyau):
     def _get_h_air(self, Tf, wind_speed):
         #wind speed doit être en m/s
         
-        nu_air, k_air, Pr_air = self._get_air_property(Tf-273.15)
+        nu_air, k_air, Pr_air = self._get_air_property(Tf-273..15) # Tf est en K, donc on le met en C pour la fonction
         ReD_air = self._get_ReD(wind_speed, self.D_iso_out, nu_air)
 
-        if type(ReD_air) == np.ndarray: # Traiter le cas où on a l'array
-
-            def churchill_bernstein(ReD_air, Pr_air):
+        if ReD_air*Pr_air >= 0.2: # Traiter le cas où on a l'array
+                #churchill_bernstein(ReD_air, Pr_air):
                 num = 0.62 * (ReD_air**0.5) * (Pr_air**(1/3))
                 den = (1.0 + (0.4 / Pr_air)**(2/3))**(1/4)
                 bracket = (1.0 + (ReD_air / 282000.0)**(5/8))**(4/5)
                 NuD_air = 0.3 + (num / den) * bracket
-                return NuD_air
 
-            def convection_naturelle(Pr_air, nu_air, Tf):
+        else: # convection_naturelle(Pr_air, nu_air, Tf):
                 g = 9.81
                 Tf_k = Tf # + 273.15 Tf est deja en K
                 beta = 1.0 / Tf_k
@@ -250,10 +250,10 @@ class Tuyau_Ext(Tuyau):
                 RaD = (g * beta * dT * (self.D_iso_out**3) / (nu_air**2)) * Pr_air
 
                 NuD_air = (0.60 + (0.387 * (RaD**(1/6))) / ((1.0 + (0.559 / Pr_air)**(9/16))**(8/27)))**2
-                return NuD_air
+                
 
-            h_air = np.where(ReD_air*Pr_air >= 0.2, churchill_bernstein(ReD_air, Pr_air), convection_naturelle(Pr_air, nu_air, Tf))* k_air / self.D_iso_out
-            return h_air
+        h_air = NuD_air * k_air / self.D_iso_out
+        return h_air
     
     def get_Ti(self):
         #Donne la température d'entrée qui permet à l'eau de rester au dessus de T_safe (2C) (sans traçage)
