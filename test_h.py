@@ -8,5 +8,4 @@ tuyau_test.set_material_property(k_tuyau = 0.5, k_iso = 0.03)
 tuyau_test.set_water_property(water_temp=275)
 
 h_air = tuyau_test._get_h_air(w_data.np_temp_k, w_data.np_wind_speed)
-
 print(h_air)
