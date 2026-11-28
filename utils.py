@@ -8,7 +8,7 @@ class Weather_Data():
         self.excel = pd.read_excel(path, nrows=8784) # Garde juste les données de 2024
         self._data_handler() # modifiera les données pour combler les données manquantes
         
-    def _data_handler(self) -> None:
+    def _data_handler(self) -> None: 
         """
         Traite les données manquantes
         """
@@ -69,7 +69,7 @@ class Tuyau:
         self.T_safe = T_safe
         self.SIGMA = 5.67e-8
         
-    def set_water_property(self, water_temp = 275, nu_water = 1.5e-6, k_water = 0.565, Pr_water = 12.5, rho_water = 1000, cp_water = 4180, T_source = 273.5):
+    def set_water_property(self, water_temp = 274.15, nu_water = 1.5e-6, k_water = 0.565, Pr_water = 12.5, rho_water = 1000, cp_water = 4180, T_source = 273.5):
         # valeur pour 1C
         self.water_temp = water_temp
         self.nu_water = nu_water
