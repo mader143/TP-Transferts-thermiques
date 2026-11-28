@@ -69,9 +69,8 @@ class Tuyau:
         self.T_safe = T_safe
         self.SIGMA = 5.67e-8
         
-    def set_water_property(self, water_temp = 274.15, nu_water = 1.5e-6, k_water = 0.565, Pr_water = 12.5, rho_water = 1000, cp_water = 4180, T_source = 273.5):
+    def set_water_property(self, nu_water = 1.5e-6, k_water = 0.565, Pr_water = 12.5, rho_water = 1000, cp_water = 4180, T_source = 273.5):
         # valeur pour 1C
-        self.water_temp = water_temp
         self.nu_water = nu_water
         self.k_water = k_water
         self.Pr_water = Pr_water
@@ -116,8 +115,8 @@ class Tuyau:
 
 
 class Tuyau_Enfouie(Tuyau):
-    def __init__(self, Q_daily = 950, D_iso_out = 0.15,  D_iso_int = None, D_tuy_int = None, L = 5300):
-        super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L)
+    def __init__(self, Q_daily = 950, D_iso_out = 0.15,  D_iso_int = None, D_tuy_int = None, L = 5300, T_safe = 275):
+        super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L, T_safe)
     
     def set_ground_property(self, depth, k_sol, T_sol):
         self.depth = depth
@@ -165,8 +164,8 @@ class Tuyau_Enfouie(Tuyau):
 
 
 class Tuyau_Ext(Tuyau):
-    def __init__(self, Q_daily, D_iso_out, D_iso_int = None, D_tuy_int = None, L = 5300):
-        super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L)
+    def __init__(self, Q_daily, D_iso_out, D_iso_int = None, D_tuy_int = None, L = 5300, T_safe = 275):
+        super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L, T_safe)
 
     def set_air_property(self, T_air, wind_speed_ms, emissivite = 0.85, T_env = None):
         self.T_air = T_air          # K
@@ -182,7 +181,7 @@ class Tuyau_Ext(Tuyau):
         for _ in range(max_iter):
             self.T_surf = T_surf
             R_ext = 1/(1/self.get_R_conv_air(T_surf) + 1/self.get_R_rad(T_surf))
-            T_surf_new = (self.water_temp/R_int + self.T_env/R_ext) / (1/R_int + 1/R_ext)
+            T_surf_new = (self.T_source/R_int + self.T_env/R_ext) / (1/R_int + 1/R_ext)
             if abs(T_surf_new - T_surf) < tol:
                 self.T_surf = T_surf_new
                 return self.T_surf
@@ -231,7 +230,7 @@ class Tuyau_Ext(Tuyau):
     def _get_h_air(self, Tf, wind_speed):
         #wind speed doit être en m/s
         
-        nu_air, k_air, Pr_air = self._get_air_property(Tf-273..15) # Tf est en K, donc on le met en C pour la fonction
+        nu_air, k_air, Pr_air = self._get_air_property(Tf-273.15) # Tf est en K, donc on le met en C pour la fonction
         ReD_air = self._get_ReD(wind_speed, self.D_iso_out, nu_air)
 
         if ReD_air*Pr_air >= 0.2: # Traiter le cas où on a l'array
