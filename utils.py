@@ -57,12 +57,12 @@ class Weather_Data():
         
 
 class Tuyau:
-    def __init__(self, Q_daily = 950, D_iso_out = 0.15, D_iso_int = None, D_tuy_int = None, L = 5300, T_safe = 275):
+    def __init__(self, Q_daily = 950, D_iso_out = 0.283, D_iso_int = 0.183, D_tuy_int = 0.15, L = 5300, T_safe = 275.0):
         self.Q_daily = Q_daily  # débit m3/jour
         self.D_iso_out = D_iso_out
         self.D_iso_int = D_iso_int
         self.D_tuy_int = D_tuy_int
-        self.A = np.pi*D_iso_out**2/4
+        self.A = np.pi*D_tuy_int**2/4
         self.Q = self.Q_daily/86400    # débit m3/s
         self.V = self.Q/self.A  # vitesse m/s
         self.L = L #m
@@ -84,11 +84,11 @@ class Tuyau:
         
     def get_R_conv_water(self):
         #linéique
-        ReD_water = self._get_ReD(self.V, self.D_iso_out, self.nu_water)
+        ReD_water = self._get_ReD(self.V, self.D_tuy_int, self.nu_water)
         NuD_water = self._get_NuD_water(ReD_water)
         h_water = self._get_h_water(NuD_water)
         
-        return 1/(h_water*np.pi*self.D_iso_out) 
+        return 1/(h_water*np.pi*self.D_tuy_int) 
     
     def get_R_tuyau(self):
         #linéique
@@ -111,11 +111,11 @@ class Tuyau:
         return 0.023*(ReD**(4/5))*self.Pr_water**0.3
     
     def _get_h_water(self, NuD):
-        return NuD*self.k_water/self.D_iso_out
+        return NuD*self.k_water/self.D_tuy_int
 
 
 class Tuyau_Enfouie(Tuyau):
-    def __init__(self, Q_daily = 950, D_iso_out = 0.15,  D_iso_int = None, D_tuy_int = None, L = 5300, T_safe = 275):
+    def __init__(self, Q_daily = 950, D_iso_out = 0.283, D_iso_int = 0.183, D_tuy_int = 0.15, L = 5300, T_safe = 275.0):
         super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L, T_safe)
     
     def set_ground_property(self, depth, k_sol, T_sol):
@@ -164,7 +164,7 @@ class Tuyau_Enfouie(Tuyau):
 
 
 class Tuyau_Ext(Tuyau):
-    def __init__(self, Q_daily, D_iso_out, D_iso_int = None, D_tuy_int = None, L = 5300, T_safe = 275):
+    def __init__(self, Q_daily = 950, D_iso_out = 0.283, D_iso_int = 0.183, D_tuy_int = 0.15, L = 5300, T_safe = 275.0):
         super().__init__(Q_daily, D_iso_out, D_iso_int, D_tuy_int, L, T_safe)
 
     def set_air_property(self, T_air, wind_speed_ms, emissivite = 0.85, T_env = None):
@@ -194,7 +194,7 @@ class Tuyau_Ext(Tuyau):
         #linéique
         if T_surf is None:
             T_surf = self.T_surf
-        Tf = 0.5*((T_surf - 273.15) + (self.T_air - 273.15)) # en C pour _get_air_property
+        Tf = 0.5*((T_surf) + (self.T_air)) # en C pour _get_air_property
         h_air = self._get_h_air(Tf, self.wind_speed)
         self.R_conv_air = 1/(h_air*np.pi*self.D_iso_out)
         return self.R_conv_air
@@ -216,7 +216,7 @@ class Tuyau_Ext(Tuyau):
         #Interpolation pour les propriétés de l'air à la bonne température
         #données ia à verifier, ajouter des données pe      <---------------------!!!!
         
-        T_table = np.array([-40, -20, 0, 20])
+        T_table = np.array([-40, -20, 0, 20]) +273.15
         nu_table = np.array([1.05e-5, 1.20e-5, 1.35e-5, 1.51e-5])  # m2/s
         k_table = np.array([0.0223, 0.0239, 0.0257, 0.0271])       # W/mK
         Pr_table = np.array([0.720, 0.720, 0.715, 0.710])
@@ -228,28 +228,28 @@ class Tuyau_Ext(Tuyau):
         return nu, k, Pr
     
     def _get_h_air(self, Tf, wind_speed):
-        #wind speed doit être en m/s
-        
-        nu_air, k_air, Pr_air = self._get_air_property(Tf-273.15) # Tf est en K, donc on le met en C pour la fonction
+        # wind_speed doit être en m/s ; Tf est en K
+        nu_air, k_air, Pr_air = self._get_air_property(Tf)
         ReD_air = self._get_ReD(wind_speed, self.D_iso_out, nu_air)
 
-        if ReD_air*Pr_air >= 0.2: # Traiter le cas où on a l'array
-                #churchill_bernstein(ReD_air, Pr_air):
-                num = 0.62 * (ReD_air**0.5) * (Pr_air**(1/3))
-                den = (1.0 + (0.4 / Pr_air)**(2/3))**(1/4)
-                bracket = (1.0 + (ReD_air / 282000.0)**(5/8))**(4/5)
-                NuD_air = 0.3 + (num / den) * bracket
-
-        else: # convection_naturelle(Pr_air, nu_air, Tf):
-                g = 9.81
-                Tf_k = Tf # + 273.15 Tf est deja en K
-                beta = 1.0 / Tf_k
-                self.set_air_property(T_air=Tf_k, wind_speed_ms=wind_speed)
-                dT = np.maximum(self.T_surf - self.T_air, 1e-3)
-                RaD = (g * beta * dT * (self.D_iso_out**3) / (nu_air**2)) * Pr_air
-
-                NuD_air = (0.60 + (0.387 * (RaD**(1/6))) / ((1.0 + (0.559 / Pr_air)**(9/16))**(8/27)))**2
-                
+        if ReD_air * Pr_air >= 0.2:
+            # Corrélation de Churchill-Bernstein (convection forcée)
+            num = 0.62 * (ReD_air**0.5) * (Pr_air**(1 / 3))
+            den = (1.0 + (0.4 / Pr_air) ** (2 / 3)) ** (1 / 4)
+            bracket = (1.0 + (ReD_air / 282000.0) ** (5 / 8)) ** (4 / 5)
+            NuD_air = 0.3 + (num / den) * bracket
+        else:
+            # Convection naturelle sans modifier l'état de l'objet
+            g = 9.81
+            Tf_k = Tf
+            beta = 1.0 / Tf_k
+            dT = np.maximum(np.abs(self.T_surf - self.T_air), 1e-3)
+            RaD = (g * beta * dT * (self.D_iso_out**3) / (nu_air**2)) * Pr_air
+            NuD_air = (
+                0.60
+                + (0.387 * (RaD ** (1 / 6)))
+                / ((1.0 + (0.559 / Pr_air) ** (9 / 16)) ** (8 / 27))
+            ) ** 2
 
         h_air = NuD_air * k_air / self.D_iso_out
         return h_air
