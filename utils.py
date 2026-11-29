@@ -4,8 +4,9 @@ import pandas as pd
 
 
 class Weather_Data():
-    def __init__(self, path : str):
-        self.excel = pd.read_excel(path, nrows=8784) # Garde juste les données de 2024
+    def __init__(self, path : str, annee = None):
+        self.excel = pd.read_excel(path) # toutes les données (janv. 2024 à oct. 2026)
+        self.annee = annee               # ex. 2024 pour ne garder qu'une année (graphiques)
         self._data_handler() # modifiera les données pour combler les données manquantes
         
     def _data_handler(self) -> None: 
@@ -17,17 +18,16 @@ class Weather_Data():
         columns = ["Temp (°C)", "Wind Spd (km/h)", "Wind Dir (10s deg)"]
 
         # Remplacer les valeurs par les valeurs 24h plus tôt (approximation)
-        while self.excel[columns].isna().any().any():
-
-            if self.excel[columns].shift(24).isna().any().any(): # Si c'est dans les premières 24h
-                new = self.excel[columns].fillna(self.excel[columns].shift(1))
-
-            else:
-                new = self.excel[columns].fillna(self.excel[columns].shift(24))
-
+        # CORRIGÉ : l'ancien test « shift(24).isna().any() » était toujours vrai
+        # (les 24 premières lignes décalées sont toujours vides), donc le code
+        # prenait toujours l'heure précédente. On répète le décalage de 24 h
+        # (trous de plus de 24 h), puis on comble le tout début par l'heure suivante.
+        while True:
+            new = self.excel[columns].fillna(self.excel[columns].shift(24))
             if new.equals(self.excel[columns]):
                 break
             self.excel[columns] = new
+        self.excel[columns] = self.excel[columns].bfill()
 
         if self.excel[columns].isna().any().any():
             print(self.excel[self.excel[columns].isna().any(axis=1)])
@@ -37,15 +37,19 @@ class Weather_Data():
         
         # il faut ajouter la logique pour sélectionner une période d'intérêt / méthode d'interpollation ou tronquer / etc.
         
+        # Garder une seule année si demandé (après le remplissage des trous)
+        if self.annee is not None:
+            self.excel = self.excel[self.excel["Year"] == self.annee].reset_index(drop=True)
+
         self.year = self.excel["Year"].to_numpy()
         self.month = self.excel["Month"].to_numpy()
         self.day = self.excel["Day"].to_numpy()
         self.hour = self.excel["Time (LST)"].to_numpy()
         self.temp_c = self.excel["Temp (°C)"].to_numpy()         # données manquantes... Il va falloir soit interpoller / prendre moyenne / couper
         self.temp_k = self.temp_c + 273.15
-        self.wind_speed = self.excel["Wind Spd (km/h)"].to_numpy()
+        self.wind_speed = self.excel["Wind Spd (km/h)"].to_numpy() / 3.6   # CORRIGÉ : km/h -> m/s
         self.wind_dir = self.excel["Wind Dir (10s deg)"].to_numpy() # h change en fonction de la direction du vent. 0:pas de vent, 9: vent Est, 18: vent du Sud, 27: vent Ouest, 36: vent Nord
-        self.ground_temp_k = self.ground_temp(self.hour)
+        self.ground_temp_k = self.ground_temp(self.excel["Date/Time (LST)"])
         
         water_temp_c_by_month = {
             1: 0,
@@ -65,14 +69,18 @@ class Weather_Data():
         self.excel["Water Temp"] = self.excel["Month"].map(water_temp_c_by_month) + 273.15
         self.water_temp_k = self.excel["Water Temp"].to_numpy()
 
-    def ground_temp(self, t):
-        n = len(t)
-        t_h = np.arange(0, n, dtype=float)
-        w_h = 2 * np.pi / n
+    def ground_temp(self, t, T_moy = -4.6, A = 18.4, z = 0.75, alpha = 1e-6, jour_froid = 45):
+        # CORRIGÉ : demi-amplitude 18,4 °C (et non 9,4) et déphasage :
+        # l'air est le plus froid vers le 15 février (jour 45 depuis le 1er janvier).
+        # À z = 0,75 m : min -19,1 °C vers le 1er mars, max 9,9 °C fin août.
+        # temps depuis le 1er janvier de chaque année (période de 1 an, valable sur plusieurs années)
+        dt = pd.to_datetime(pd.Series(t))
+        t_h = ((dt.dt.dayofyear - 1) * 24 + dt.dt.hour).to_numpy(dtype=float)
+        w_h = 2 * np.pi / 8760.0
         w_s = w_h / 3600.0
-        d = np.sqrt(2 * 1e-6 / w_s)
+        d = np.sqrt(2 * alpha / w_s)
 
-        return (-4.6 - 9.4 * np.exp(-0.75 / d) * np.cos(w_h * t_h - 0.75 / d)) + 273.15
+        return (T_moy - A * np.exp(-z / d) * np.cos(w_h * (t_h - 24 * jour_froid) - z / d)) + 273.15
         
 
 class Tuyau:
@@ -88,7 +96,7 @@ class Tuyau:
         self.T_safe = T_safe
         self.SIGMA = 5.67e-8
         
-    def set_water_property(self, nu_water = 1.5e-6, k_water = 0.565, Pr_water = 12.5, rho_water = 1000, cp_water = 4180, T_source = 273.5):
+    def set_water_property(self, nu_water = 1.73e-6, k_water = 0.57, Pr_water = 12.6, rho_water = 1000, cp_water = 4210, T_source = 273.5):
         # valeur pour 1C
         self.nu_water = nu_water
         self.k_water = k_water
@@ -176,10 +184,17 @@ class Tuyau_Enfouie(Tuyau):
         R_tot = self.get_R_tot()
         R_out = self.get_R_sol() +self.get_R_iso()
         NTU = self.L / (R_tot * C_dot)
-        T_eq = (self.T_safe - self.T_source * np.exp(-NTU)) / (1 - np.exp(-NTU))
+        # CORRIGÉ : la station amène d'abord l'eau à T_safe (get_power_station_tracing),
+        # donc l'eau entre dans la conduite à T0 = max(T_source, T_safe) et reste >= T_safe partout.
+        T0 = max(self.T_source, self.T_safe)
+        T_eq = (self.T_safe - T0 * np.exp(-NTU)) / (1 - np.exp(-NTU))
         self.Pt_lineique = (T_eq - self.T_sol) / R_out
         self.Pt = self.Pt_lineique * self.L
         return self.Pt
+
+    def get_power_station_tracing(self):
+        # AJOUT : avec traçage, la station (mazout) chauffe l'eau de T_source à T_safe
+        return self.Q*self.rho_water*self.cp_water*max(0.0, self.T_safe - self.T_source)
 
 
 class Tuyau_Ext(Tuyau):
@@ -289,11 +304,14 @@ class Tuyau_Ext(Tuyau):
         R_tot = self.get_R_tot()
         R_out = 1/(1/self.get_R_conv_air() + 1/self.get_R_rad()) +self.get_R_iso()
         NTU = self.L / (R_tot * C_dot)
-        T_eq = (self.T_safe - self.T_source * np.exp(-NTU)) / (1 - np.exp(-NTU))
+        # CORRIGÉ : la station amène d'abord l'eau à T_safe (get_power_station_tracing),
+        # donc l'eau entre dans la conduite à T0 = max(T_source, T_safe) et reste >= T_safe partout.
+        T0 = max(self.T_source, self.T_safe)
+        T_eq = (self.T_safe - T0 * np.exp(-NTU)) / (1 - np.exp(-NTU))
         self.Pt_lineique = (T_eq - self.T_air) / R_out
         self.Pt = self.Pt_lineique * self.L
         return self.Pt
-    
 
-    
-    
+    def get_power_station_tracing(self):
+        # AJOUT : avec traçage, la station (mazout) chauffe l'eau de T_source à T_safe
+        return self.Q*self.rho_water*self.cp_water*max(0.0, self.T_safe - self.T_source)
