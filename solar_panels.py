@@ -10,7 +10,7 @@ from utils import Tuyau_Enfouie, Weather_Data
 Fichier pour le calcul de l'énergie produite par les panneaux solaires vs. l'énergie consommée par la source de chaleur pour le tuyau enfoui.
 On y calcule également le déficit énergétique et la capacité de la batterie nécessaire pour compenser ce déficit.
 
-    -> Mettre à jour le fichier "pvwatts_hourly_185kW.xlsx" avec les données de production solaire pour l'année.
+    -> Mettre à jour le fichier "pvwatts_hourly_1000kW.xlsx" avec les données de production solaire pour l'année.
     À noter que l'année 2024 utilisée pour les calculs est une année bissextile (366 jours), donc le fichier Excel doit contenir 8784 lignes (24h * 366 jours).
     Il a été convenu de rajouter une journe (29 février) dans le fichier Excel de pvwatts, qui a les mêmes valeurs que le 28 février.
 
@@ -25,8 +25,8 @@ On y calcule également le déficit énergétique et la capacité de la batterie
 
 '''
 
-# Lire les données pour les panneaux solaires (185kW DC- pour la thermopompe)
-pvwatts_excel = pd.read_excel("pvwatts_hourly_185kW.xlsx")
+# Lire les données pour les panneaux solaires (1000kW DC- pour la thermopompe)
+pvwatts_excel = pd.read_excel("pvwatts_hourly_1000kW.xlsx")
 puissance_panneaux = pvwatts_excel["AC System Output (W)"].to_numpy()
 index = pd.date_range(start="2024-01-01 00:00", periods=len(puissance_panneaux), freq="h")
 serie_puissance = pd.Series(puissance_panneaux, index=index)
@@ -116,7 +116,7 @@ plt.show()
 
 # Capacité de la batterie nécessaire
 deficit_hivernal = (energie_jour_kwh[energie_jour_kwh > energie_panneaux_par_jour_kwh] - energie_panneaux_par_jour_kwh[energie_jour_kwh > energie_panneaux_par_jour_kwh]).sum()
-deficit_2 = (energie_panneaux_par_jour_kwh[:112] - energie_jour_kwh[:112]).sum() + (energie_panneaux_par_jour_kwh[315:] - energie_jour_kwh[315:]).sum()
+deficit_2 = (energie_panneaux_par_jour_kwh[:32] - energie_jour_kwh[:32]).sum() + (energie_panneaux_par_jour_kwh[335:] - energie_jour_kwh[335:]).sum()
 print(f"Deficit hivernal : {deficit_hivernal} kWh")
 print(f"Deficit 2 : {deficit_2} kWh")
 
