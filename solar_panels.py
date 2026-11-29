@@ -56,6 +56,7 @@ for el in outside_parameters:
     puissance_source_enfouie.append(tuyau_enfouie.get_power_source_heating())
 
 puissance_source_enfouie = np.maximum(puissance_source_enfouie, 0)
+print(f'Puissance maximale de la source de chaleur pour le tuyau enfoui : {puissance_source_enfouie.max()} W')
 plt.plot(puissance_source_enfouie, color = "blue")
 plt.show()
 
@@ -65,6 +66,13 @@ serie_puissance = pd.Series(puissance_source_enfouie, index=index)
 
 # Énergie par jour en kWh, le 'D' dans resample signifie qu'on regroupe par jour. On prend en compte le COP de 2 de la thermopompe
 energie_jour_kwh = serie_puissance.resample("D").sum() / 2000
+
+
+# Calcul du supplément pour grande puissance (7.27$/kW supplémentaire à 4kW, par semaine)
+puissance_max_semaine = serie_puissance.resample("W-MON", label="left", closed="left").max() / 2000
+cout_supp_HQ = np.where(puissance_max_semaine > 4, (puissance_max_semaine - 4) * 7.27, 0)
+print(f'Cout supplémentaire pour grande puissance (7.27$/kW supplémentaire à 4kW, par semaine) : {cout_supp_HQ.sum()} $')
+
 
 
 # Énergie totale consommée par la source de chaleur pour le tuyau enfoui sur l'année (en kWh)
